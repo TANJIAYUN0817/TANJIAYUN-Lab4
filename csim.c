@@ -57,9 +57,67 @@ static void usage(const char *prog)
  * a newline. replay() prints the trace entry and the trailing newline.
  */
 static void access_cache(uint64_t addr)
-{
-    (void)addr;
-    (void)tick;
+{  
+    uint64_t set_index;
+    uint64_t tag;
+
+    if (s == 0) {
+        set_index = 0;
+    } else {
+        set_index = (addr >> b) & (((uint64_t)1 << s) - 1);
+    }
+
+    if (s + b == 64) {
+        tag = 0;
+    } else {
+        tag = addr >> (s + b);
+    }
+
+    line_t *set = cache + (size_t)set_index * E;
+
+    tick++;
+
+    int empty_line = -1;
+
+    for (int i = 0; i < E; i++) {
+        if (set[i].valid && set[i].tag == tag) {
+            hits++;
+            set[i].last_used = tick;
+
+            if (verbose) {
+                printf(" hit");
+            }
+            return;
+        }
+
+        if (!set[i].valid && empty_line == -1) {
+            empty_line = i;
+        }
+    }
+
+    misses++;
+    int target;
+    if (empty_line != -1) {
+        target = empty_line;
+        if (verbose) {
+            printf(" miss");
+        }
+    } else {
+        target = 0;
+        for (int i = 1; i < E; i++) {
+            if (set[i].last_used < set[target].last_used) {
+                target = i;
+            }
+        }
+        evictions++;
+        if (verbose) {
+            printf(" miss eviction");
+        }
+    }
+
+    set[target].valid = 1;
+    set[target].tag = tag;
+    set[target].last_used = tick;
 }
 
 /* replay - run every data access in the trace through the cache */
